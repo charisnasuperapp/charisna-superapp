@@ -29,11 +29,17 @@ function fields(document) {
   if (!document || typeof document.fields !== 'object') throw Error('bad document');
   return Object.fromEntries(Object.entries(document.fields).map(([key, field]) => [key, decode(field)]));
 }
+export function countTeachingClasses(className) {
+  const raw = String(className ?? '').trim();
+  if (!raw) return 0;
+  return raw.split(/[,;\r\n]+/).map(part => part.trim()).filter(Boolean).length;
+}
 export function summarizeTeachingMonth(month, key) {
   if (!MONTH.test(key) || month?.monthKey !== key || !Number.isFinite(month.hourlyRate) || month.hourlyRate < 0
       || !month.entries || typeof month.entries !== 'object') throw Error('bad month');
   let hoursHundredths = 0;
   let days = 0;
+  let classes = 0;
   let cents = 0;
   for (const [day, entry] of Object.entries(month.entries)) {
     if (!/^(?:[1-9]|[12][0-9]|3[01])$/.test(day) || !entry || !Number.isFinite(entry.hours)
@@ -41,6 +47,7 @@ export function summarizeTeachingMonth(month, key) {
     const hundredths = Math.round(entry.hours * 100);
     hoursHundredths += hundredths;
     if (hundredths > 0) days++;
+    classes += countTeachingClasses(entry.className);
     const dailyCents = hundredths * month.hourlyRate;
     cents += Math.round(dailyCents + Number.EPSILON * dailyCents);
   }
@@ -61,15 +68,16 @@ export function summarizeTeachingMonth(month, key) {
   }
   const hours = hoursHundredths / 100;
   if (!Number.isSafeInteger(cents) || cents < 0) throw Error('unsafe pay');
-  return { month: key, hours, teaching_days: days, pay_minor: String(cents), currency: 'USD', scale: 2 };
+  return { month: key, hours, teaching_days: days, teaching_classes: classes, pay_minor: String(cents), currency: 'USD', scale: 2 };
 }
 export function summarizeTeachingYears(months) {
   const years = new Map();
   for (const month of months) {
     const year = month.month.slice(0, 4);
-    const current = years.get(year) || { year, hours: 0, teaching_days: 0, pay_minor: '0', currency: 'USD', scale: 2 };
+    const current = years.get(year) || { year, hours: 0, teaching_days: 0, teaching_classes: 0, pay_minor: '0', currency: 'USD', scale: 2 };
     current.hours = Math.round((current.hours + month.hours) * 100) / 100;
     current.teaching_days += month.teaching_days;
+    current.teaching_classes += Number(month.teaching_classes) || 0;
     current.pay_minor = String(BigInt(current.pay_minor) + BigInt(month.pay_minor));
     years.set(year, current);
   }

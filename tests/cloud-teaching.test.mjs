@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createTeachingConnector, summarizeTeachingMonth, summarizeTeachingYears} from '../cloud/teaching.mjs';
+import {countTeachingClasses, createTeachingConnector, summarizeTeachingMonth, summarizeTeachingYears} from '../cloud/teaching.mjs';
 
 const apiKey = 'A'.repeat(40);
 const idToken = 'i'.repeat(40);
@@ -59,10 +59,33 @@ function setup() {
 
 test('monthly and annual pay follow source rounding and keep USD minor units', () => {
   const month=summarizeTeachingMonth({monthKey:'2026-11',hourlyRate:10,entries:{1:{hours:1.255},2:{hours:2}}},'2026-11');
-  assert.deepEqual(month,{month:'2026-11',hours:3.25,teaching_days:2,pay_minor:'3250',currency:'USD',scale:2});
+  assert.deepEqual(month,{month:'2026-11',hours:3.25,teaching_days:2,teaching_classes:0,pay_minor:'3250',currency:'USD',scale:2});
   assert.deepEqual(summarizeTeachingYears([month,{...month,month:'2026-10',pay_minor:'100'}]),
-    [{year:'2026',hours:6.5,teaching_days:4,pay_minor:'3350',currency:'USD',scale:2}]);
+    [{year:'2026',hours:6.5,teaching_days:4,teaching_classes:0,pay_minor:'3350',currency:'USD',scale:2}]);
   assert.throws(()=>summarizeTeachingMonth({monthKey:'2026-11',hourlyRate:10,entries:{1:{hours:25}}},'2026-11'));
+});
+
+test('counts monthly and annual teaching_classes matching MySalary separator rules', () => {
+  assert.equal(countTeachingClasses(''), 0);
+  assert.equal(countTeachingClasses('9k1 cs2, 2022k5 cs2,'), 2);
+  const nov = summarizeTeachingMonth({
+    monthKey: '2026-11',
+    hourlyRate: 10,
+    entries: {
+      1: { className: '2021k12 cs2, 2021k1 cs2, 6k5 cs2,', hours: 4.5 },
+      2: { className: '6k1 cs2\n2016CLC1 cs1', hours: 3 },
+    },
+  }, '2026-11');
+  const dec = summarizeTeachingMonth({
+    monthKey: '2026-12',
+    hourlyRate: 10,
+    entries: {
+      1: { className: 'English A1; English B1', hours: 2 },
+    },
+  }, '2026-12');
+  assert.equal(nov.teaching_classes, 5);
+  assert.equal(dec.teaching_classes, 2);
+  assert.equal(summarizeTeachingYears([nov, dec])[0].teaching_classes, 7);
 });
 
 test('encrypted D1 state syncs source months, caches summary, and disconnects', async () => {

@@ -48,6 +48,7 @@ export function mount({ document = globalThis.document, window = globalThis.wind
       thMonth: 'Bulan',
       thHours: 'Jam',
       thDays: 'Hari',
+      thClasses: 'Kelas',
       thPay: 'Gaji (USD)',
       thYear: 'Tahun',
       badgeLatest: 'Terbaru',
@@ -56,9 +57,10 @@ export function mount({ document = globalThis.document, window = globalThis.wind
       btnDisconnect: 'Putuskan koneksi MySalary',
       btnLogout: 'Keluar',
       footerNote: 'Sumber nyata · hanya baca · khusus pemilik',
-      sourceNote: 'Sumber: MySalary Firebase. Kelas dan catatan harian tidak disalin ke SuperApp. Sinkron terjadwal setiap 6 jam dan saat ringkasan dibuka setelah 1 jam.',
+      sourceNote: 'Sumber: MySalary Firebase. Nama kelas dan catatan harian tidak disalin ke SuperApp. Sinkron terjadwal setiap 6 jam dan saat ringkasan dibuka setelah 1 jam.',
       hoursUnit: 'jam',
       daysUnit: 'hari mengajar',
+      classesUnit: 'kelas',
       yearPrefix: 'Tahun',
       syncRead: 'Dibaca',
       syncNoTime: 'Waktu sinkron belum tersedia',
@@ -94,6 +96,7 @@ export function mount({ document = globalThis.document, window = globalThis.wind
       thMonth: 'Month',
       thHours: 'Hours',
       thDays: 'Days',
+      thClasses: 'Classes',
       thPay: 'Pay (USD)',
       thYear: 'Year',
       badgeLatest: 'Latest',
@@ -102,9 +105,10 @@ export function mount({ document = globalThis.document, window = globalThis.wind
       btnDisconnect: 'Disconnect MySalary',
       btnLogout: 'Log out',
       footerNote: 'Live source · read-only · owner access',
-      sourceNote: 'Source: MySalary Firebase. Classes and daily logs are not copied to SuperApp. Scheduled sync every 6 hours and upon opening summary after 1 hour.',
+      sourceNote: 'Source: MySalary Firebase. Class names and daily notes are not copied to SuperApp. Scheduled sync every 6 hours and upon opening summary after 1 hour.',
       hoursUnit: 'hours',
       daysUnit: 'teaching days',
+      classesUnit: 'classes',
       yearPrefix: 'Year',
       syncRead: 'Read',
       syncNoTime: 'Sync timestamp unavailable',
@@ -177,10 +181,12 @@ export function mount({ document = globalThis.document, window = globalThis.wind
     if ($('#th-month')) $('#th-month').textContent = t.thMonth;
     if ($('#th-hours')) $('#th-hours').textContent = t.thHours;
     if ($('#th-days')) $('#th-days').textContent = t.thDays;
+    if ($('#th-classes')) $('#th-classes').textContent = t.thClasses;
     if ($('#th-pay')) $('#th-pay').textContent = t.thPay;
     if ($('#th-year')) $('#th-year').textContent = t.thYear;
     if ($('#th-year-hours')) $('#th-year-hours').textContent = t.thHours;
     if ($('#th-year-days')) $('#th-year-days').textContent = t.thDays;
+    if ($('#th-year-classes')) $('#th-year-classes').textContent = t.thClasses;
     if ($('#th-year-pay')) $('#th-year-pay').textContent = t.thPay;
     if ($('#disconnect-button')) $('#disconnect-button').textContent = t.btnDisconnect;
     if ($('#nav-security')) $('#nav-security').textContent = t.security;
@@ -280,6 +286,14 @@ export function mount({ document = globalThis.document, window = globalThis.wind
       daysBadge.textContent = item.teaching_days === 0 ? '—' : `${item.teaching_days} ${t.daysUnit}`;
       daysCell.append(daysBadge);
 
+      // Kelas
+      const classes = Number(item.teaching_classes) || 0;
+      const classesCell = document.createElement('td');
+      const classesBadge = document.createElement('span');
+      classesBadge.className = `days-pill ${classes === 0 ? 'zero' : ''}`;
+      classesBadge.textContent = classes === 0 ? '—' : `${classes} ${t.classesUnit}`;
+      classesCell.append(classesBadge);
+
       // Gaji
       const payCell = document.createElement('td');
       const paySpan = document.createElement('span');
@@ -288,7 +302,7 @@ export function mount({ document = globalThis.document, window = globalThis.wind
       paySpan.textContent = money(item.pay_minor);
       payCell.append(paySpan);
 
-      row.append(monthCell, hoursCell, daysCell, payCell);
+      row.append(monthCell, hoursCell, daysCell, classesCell, payCell);
       rows.append(row);
     }
   }
@@ -308,14 +322,18 @@ export function mount({ document = globalThis.document, window = globalThis.wind
     $('#period').textContent = latestActive ? monthLabel(latestActive.month, currentLang) : t.noMonth;
     $('#latest-pay').textContent = latestActive ? money(latestActive.pay_minor) : '—';
     $('#latest-hours').textContent = latestActive ? `${latestActive.hours} ${t.hoursUnit}` : '—';
-    $('#latest-days').textContent = latestActive ? `${latestActive.teaching_days} ${t.daysUnit}` : t.noMonth;
+    $('#latest-days').textContent = latestActive
+      ? `${latestActive.teaching_days} ${t.daysUnit} · ${Number(latestActive.teaching_classes) || 0} ${t.classesUnit}`
+      : t.noMonth;
 
     const years = Array.isArray(data.years) ? [...data.years].sort((a, b) => b.year.localeCompare(a.year)) : [];
     cachedYears = years;
     const currentYear = years[0];
     $('#latest-year-pay').textContent = currentYear ? money(currentYear.pay_minor) : '—';
     $('#latest-year-hours').textContent = currentYear ? `${currentYear.hours} ${t.hoursUnit}` : '—';
-    $('#latest-year').textContent = currentYear ? `${t.yearPrefix} ${currentYear.year}` : t.noYear;
+    $('#latest-year').textContent = currentYear
+      ? `${t.yearPrefix} ${currentYear.year} · ${Number(currentYear.teaching_classes) || 0} ${t.classesUnit}`
+      : t.noYear;
     $('#quality').textContent = data.state === 'stale' ? t.badgeStale : t.badgeVerified;
     $('#quality').className = `badge ${data.state === 'stale' ? 'stale' : 'verified'}`;
 
@@ -342,6 +360,7 @@ export function mount({ document = globalThis.document, window = globalThis.wind
             month: key,
             hours: 0,
             teaching_days: 0,
+            teaching_classes: 0,
             pay_minor: '0',
             currency: 'USD',
             scale: 2
@@ -387,12 +406,18 @@ export function mount({ document = globalThis.document, window = globalThis.wind
         daysBadge.className = 'days-pill';
         daysBadge.textContent = `${item.teaching_days} ${t.daysUnit}`;
         daysCell.append(daysBadge);
+        const yearClasses = Number(item.teaching_classes) || 0;
+        const classesCell = document.createElement('td');
+        const classesBadge = document.createElement('span');
+        classesBadge.className = `days-pill ${yearClasses === 0 ? 'zero' : ''}`;
+        classesBadge.textContent = yearClasses === 0 ? '—' : `${yearClasses} ${t.classesUnit}`;
+        classesCell.append(classesBadge);
         const payCell = document.createElement('td');
         const paySpan = document.createElement('span');
         paySpan.className = 'pay-highlight';
         paySpan.textContent = money(item.pay_minor);
         payCell.append(paySpan);
-        row.append(yearCell, hoursCell, daysCell, payCell);
+        row.append(yearCell, hoursCell, daysCell, classesCell, payCell);
         yearRows.append(row);
       }
     }
@@ -441,10 +466,10 @@ export function mount({ document = globalThis.document, window = globalThis.wind
   if ($('#export-monthly-btn')) {
     $('#export-monthly-btn').addEventListener('click', async () => {
       const t = i18n[currentLang] || i18n.id;
-      const lines = [`Month,Hours,Days,Pay (USD)`];
+      const lines = [`Month,Hours,Days,Classes,Pay (USD)`];
       for (const m of cachedAllMonths) {
         if (activeYearFilter !== 'all' && !m.month.startsWith(activeYearFilter)) continue;
-        lines.push(`"${monthLabel(m.month, currentLang)}",${m.hours},${m.teaching_days},${(Number(m.pay_minor) / 100).toFixed(2)}`);
+        lines.push(`"${monthLabel(m.month, currentLang)}",${m.hours},${m.teaching_days},${Number(m.teaching_classes) || 0},${(Number(m.pay_minor) / 100).toFixed(2)}`);
       }
       try {
         await navigator.clipboard.writeText(lines.join('\n'));
@@ -456,9 +481,9 @@ export function mount({ document = globalThis.document, window = globalThis.wind
   if ($('#export-annual-btn')) {
     $('#export-annual-btn').addEventListener('click', async () => {
       const t = i18n[currentLang] || i18n.id;
-      const lines = [`Year,Hours,Days,Pay (USD)`];
+      const lines = [`Year,Hours,Days,Classes,Pay (USD)`];
       for (const y of cachedYears) {
-        lines.push(`"${y.year}",${y.hours},${y.teaching_days},${(Number(y.pay_minor) / 100).toFixed(2)}`);
+        lines.push(`"${y.year}",${y.hours},${y.teaching_days},${Number(y.teaching_classes) || 0},${(Number(y.pay_minor) / 100).toFixed(2)}`);
       }
       try {
         await navigator.clipboard.writeText(lines.join('\n'));
