@@ -330,18 +330,33 @@ export function createOwnerAuth({ env = process.env, fetchImpl = fetch, now = ()
   }
   async function keepAlive() {
     if (!configured) return { ok: false, skipped: true };
-    const headers = { apikey: env.SUPABASE_PUBLISHABLE_KEY };
-    const ping = async path => {
+    const baseHeaders = env.SUPABASE_PUBLISHABLE_KEY.startsWith('sb_publishable_')
+      ? { apikey: env.SUPABASE_PUBLISHABLE_KEY }
+      : { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${env.SUPABASE_PUBLISHABLE_KEY}` };
+    const ping = async (path, init = {}) => {
       const response = await fetchImpl(`${env.SUPABASE_URL}/${path}`, {
-        method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(5000), headers
+        method: init.method || 'GET',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(5000),
+        headers: init.headers || baseHeaders,
+        ...(init.body !== undefined ? { body: init.body } : {})
       });
       await response.body?.cancel();
       return response.ok;
     };
     try {
-      const [authRes, restRes] = await Promise.allSettled([ping('auth/v1/health'), ping('rest/v1/')]);
-      return { ok: (authRes.status === 'fulfilled' && authRes.value) || (restRes.status === 'fulfilled' && restRes.value) };
-    } catch { return { ok: false }; }
+      const [dbRes, authRes] = await Promise.allSettled([
+        ping('rest/v1/rpc/keep_alive_ping', {
+          method: 'POST',
+          headers: { ...baseHeaders, 'Content-Type': 'application/json' },
+          body: '{}'
+        }),
+        ping('auth/v1/health')
+      ]);
+      const dbOk = dbRes.status === 'fulfilled' && dbRes.value;
+      const authOk = authRes.status === 'fulfilled' && authRes.value;
+      return { ok: dbOk || authOk, dbOk, authOk };
+    } catch { return { ok: false, dbOk: false, authOk: false }; }
   }
   const clearPkceCookie = () => `${PKCE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
   return { configured, sendLink, exchangeCode, signInPassword, setPassword, authorize, authorizeIdentity, enableDeviceLock, unlockDevice, disableDeviceLock, clearCookie, clearPkceCookie, logout, keepAlive };
